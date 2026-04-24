@@ -15,6 +15,7 @@
 */
 
 #include <atomic>
+#include <memory>
 #include "VkCodecUtils/HelpersDispatchTable.h"
 #include "VkCodecUtils/Helpers.h"
 #include "VkCodecUtils/VulkanDeviceContext.h"
@@ -193,14 +194,14 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
     viewInfo.flags = 0;
 
     const VkMpFormatInfo* mpInfo = YcbcrVkFormatInfo(viewInfo.format);
-    VkSamplerYcbcrConversionInfo ycbcrInfo = {
-        .sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO
-    };
+    VkSamplerYcbcrConversionInfo ycbcrInfo = {};
+    ycbcrInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO;
 
-    VulkanSamplerYcbcrConversion  samplerYcbcrConversion;
+    // Owned locally until handed off to VkImageResourceView at the end.
+    // The conversion handle must outlive the image view that references it in pNext.
+    std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion;
 
     if (mpInfo && (imageResource->GetImageCreateInfo().usage & VK_IMAGE_USAGE_SAMPLED_BIT)) {
-
         const VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo = {
             VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
             NULL,
@@ -215,20 +216,33 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
             false
         };
 
-        VkResult result = samplerYcbcrConversion.CreateVulkanSampler(vkDevCtx, NULL, &defaultSamplerYcbcrConversionCreateInfo);
+        samplerYcbcrConversion = std::make_unique<VulkanSamplerYcbcrConversion>();
+        VkResult result = samplerYcbcrConversion->CreateVulkanSampler(vkDevCtx, NULL, &defaultSamplerYcbcrConversionCreateInfo);
         if (result != VK_SUCCESS) {
             return result;
         }
 
-        ycbcrInfo.conversion = samplerYcbcrConversion.GetSamplerYcbcrConversion();
+        ycbcrInfo.conversion = samplerYcbcrConversion->GetSamplerYcbcrConversion();
         viewInfo.pNext = &ycbcrInfo;
     }
 
-    VkResult result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+    // On failure, destroy the views created so far before samplerYcbcrConversion goes out of scope.
+    auto createView = [&]() -> VkResult {
+        VkResult res = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+        if (res != VK_SUCCESS) {
+            while (numViews > 0) {
+                vkDevCtx->DestroyImageView(device, imageViews[--numViews], nullptr);
+            }
+            return res;
+        }
+        numViews++;
+        return VK_SUCCESS;
+    };
+
+    VkResult result = createView();
     if (result != VK_SUCCESS) {
         return result;
     }
-    numViews++;
 
     if (mpInfo) {
         uint32_t numPlanes = 0;
@@ -236,31 +250,28 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
         viewInfo.pNext = NULL;
         viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the Y plane
         viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
-        result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+        result = createView();
         if (result != VK_SUCCESS) {
             return result;
         }
-        numViews++;
         numPlanes++;
 
         if (mpInfo->planesLayout.numberOfExtraPlanes > 0) {
             viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the CbCr plane
             viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
-            result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+            result = createView();
             if (result != VK_SUCCESS) {
                 return result;
             }
-            numViews++;
             numPlanes++;
 
             if (mpInfo->planesLayout.numberOfExtraPlanes > 1) {
                 viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the CbCr plane
                 viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
-                result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+                result = createView();
                 if (result != VK_SUCCESS) {
                     return result;
                 }
-                numViews++;
                 numPlanes++;
             }
         }
@@ -268,9 +279,25 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
 
     imageResourceView = new VkImageResourceView(vkDevCtx, imageResource,
                                                 numViews, numViews - 1,
-                                                imageViews, imageSubresourceRange);
+                                                imageViews, imageSubresourceRange,
+                                                std::move(samplerYcbcrConversion));
 
     return result;
+}
+
+VkImageResourceView::VkImageResourceView(const VulkanDeviceContext* vkDevCtx,
+                                         VkSharedBaseObj<VkImageResource>& imageResource,
+                                         uint32_t numViews, uint32_t numPlanes,
+                                         VkImageView imageViews[4], VkImageSubresourceRange &imageSubresourceRange,
+                                         std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion)
+   : m_refCount(0), m_vkDevCtx(vkDevCtx), m_imageResource(imageResource),
+     m_imageViews{VK_NULL_HANDLE}, m_imageSubresourceRange(imageSubresourceRange),
+     m_numViews(numViews), m_numPlanes(numPlanes),
+     m_samplerYcbcrConversion(std::move(samplerYcbcrConversion))
+{
+    for (uint32_t imageViewIndx = 0; imageViewIndx < m_numViews; imageViewIndx++) {
+        m_imageViews[imageViewIndx] = imageViews[imageViewIndx];
+    }
 }
 
 VkImageResourceView::~VkImageResourceView()
@@ -281,6 +308,9 @@ VkImageResourceView::~VkImageResourceView()
             m_imageViews[imageViewIndx] = VK_NULL_HANDLE;
         }
     }
+
+    // Destroy ycbcr conversion after all image views referencing it have been destroyed.
+    m_samplerYcbcrConversion.reset();
 
     m_imageResource = nullptr;
     m_vkDevCtx = nullptr;
