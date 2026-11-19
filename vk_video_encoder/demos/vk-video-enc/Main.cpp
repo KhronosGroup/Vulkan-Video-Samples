@@ -316,16 +316,23 @@ int main(int argc, const char* argv[])
         // load frame data from the file
         result = encoder->LoadNextFrame(encodeFrameInfo);
         if (result != VK_SUCCESS) {
-            std::cout << "ERROR processing input frame index: " << curFrameIndex << std::endl;
+            LOG_S_ERROR << "Processing input frame index: " << curFrameIndex << std::endl;
             break;
         }
 
         if (encoderConfig->verboseFrameStruct) {
-            std::cout << "End processing current input frame index: " << curFrameIndex << std::endl;
+            LOG_S_DEBUG << "End processing current input frame index: " << curFrameIndex << std::endl;
         }
     }
 
-    encoder->WaitForThreadsToComplete();
+    const VkResult flushResult = encoder->WaitForThreadsToComplete();
+    if (result == VK_SUCCESS) {
+        result = flushResult;
+    }
+    if (result != VK_SUCCESS) {
+        fprintf(stderr, "Encoding failed after %u input frames with result %d\n", curFrameIndex, result);
+        return ExitCodeFromVkResult(result);
+    }
 
     std::cout << "Done processing " << curFrameIndex << " input frames!" << std::endl
               << "Encoded file's location is at " << encoderConfig->outputFileHandler.GetFileName()

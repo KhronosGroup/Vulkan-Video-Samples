@@ -40,14 +40,15 @@ int main(int argc, const char** argv)
         int64_t frameNumEncoded = -1;
         result = vulkanVideoEncoder->EncodeNextFrame(frameNumEncoded);
         if (result != VK_SUCCESS) {
-            std::cerr << "Error encoding frame: "  << frameNum  << ", error: " << result << std::endl;
+            LOG_S_ERROR << "Encoding at input frame: "  << frameNum  << ", error: " << result << std::endl;
+            return ExitCodeFromVkResult(result);
         }
     }
 
     result = vulkanVideoEncoder->GetBitstream();
     if (result != VK_SUCCESS) {
-        std::cerr << "Error obtaining the encoded bitstream file: " << result << std::endl;
-        return EXIT_FAILURE;
+        LOG_S_ERROR << "Unable to obtain the encoded bitstream file: " << result << std::endl;
+        return ExitCodeFromVkResult(result);
     }
 
     std::cout << "Exit encoder test" << std::endl;
