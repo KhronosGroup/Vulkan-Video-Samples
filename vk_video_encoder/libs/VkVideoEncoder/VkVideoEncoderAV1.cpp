@@ -543,6 +543,11 @@ VkResult VkVideoEncoderAV1::EncodeFrame(VkSharedBaseObj<VkVideoEncodeFrameInfo>&
 
     pFrameInfo->encodeInfo.dstBufferOffset = 0;
 
+    VkResult result = SetDstBufferRange(pFrameInfo->encodeInfo, size);
+    if (result != VK_SUCCESS) {
+        return result;
+    }
+
     if (m_rateControlInfo.rateControlMode == VK_VIDEO_ENCODE_RATE_CONTROL_MODE_DISABLED_BIT_KHR) {
         switch (encodeFrameInfo->gopPosition.pictureType) {
             case VkVideoGopStructure::FRAME_TYPE_IDR:
