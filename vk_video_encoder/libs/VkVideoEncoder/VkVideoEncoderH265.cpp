@@ -471,6 +471,11 @@ VkResult VkVideoEncoderH265::EncodeFrame(VkSharedBaseObj<VkVideoEncodeFrameInfo>
     // provided offset into the bitstream buffer.
     encodeFrameInfo->encodeInfo.dstBufferOffset = 0; // FIXME: pEncPicParams->bitstreamBufferOffset;
 
+    result = SetDstBufferRange(encodeFrameInfo->encodeInfo, size);
+    if (result != VK_SUCCESS) {
+        return result;
+    }
+
     if (isIdr && (encodeFrameInfo->frameEncodeInputOrderNum == 0 /*|| pEncodeConfigH265->repeatSPSPPS || m_bReconfigForcedIDR*/)) {
 
         result = EncodeVideoSessionParameters(encodeFrameInfo);

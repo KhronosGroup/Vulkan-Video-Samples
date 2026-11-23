@@ -596,6 +596,8 @@ protected:
 
     VkDeviceSize GetBitstreamBuffer(VkSharedBaseObj<VulkanBitstreamBuffer>& bitstreamBuffer);
 
+    VkResult SetDstBufferRange(VkVideoEncodeInfoKHR& encodeInfo, VkDeviceSize bitstreamBufferSize) const;
+
     VkImageLayout TransitionImageLayout(VkCommandBuffer cmdBuf,
                                         VkSharedBaseObj<VkImageResourceView>& imageView,
                                         VkImageLayout oldLayout, VkImageLayout newLayout);
