@@ -1171,11 +1171,6 @@ VkResult VkVideoEncoder::InitEncoder(VkSharedBaseObj<EncoderConfig>& encoderConf
         return result;
     }
 
-    if (!encoderConfig->DetermineLevelTier()) {
-        std::cerr << "Failed to determine a suitable level for the given encoding parameters" << std::endl;
-        return VK_ERROR_INITIALIZATION_FAILED;
-    }
-
     if (encoderConfig->verbose) {
         const VkVideoCapabilitiesKHR& vidCaps = encoderConfig->videoCapabilities;
         const VkVideoEncodeCapabilitiesKHR& encCaps = encoderConfig->videoEncodeCapabilities;
@@ -1197,6 +1192,28 @@ VkResult VkVideoEncoder::InitEncoder(VkSharedBaseObj<EncoderConfig>& encoderConf
         std::cout << "  " << std::left << std::setw(48) << "rateControlModes" << ": 0x" << std::hex << encCaps.rateControlModes << std::dec << std::endl;
         std::cout << "  " << std::left << std::setw(48) << "minBitstreamBufferOffsetAlignment" << ": " << vidCaps.minBitstreamBufferOffsetAlignment << std::endl;
         std::cout << "  " << std::left << std::setw(48) << "minBitstreamBufferSizeAlignment" << ": " << vidCaps.minBitstreamBufferSizeAlignment << std::endl;
+    }
+
+    if (encoderConfig->encodeWidth < encoderConfig->videoCapabilities.minCodedExtent.width ||
+        encoderConfig->encodeHeight < encoderConfig->videoCapabilities.minCodedExtent.height) {
+        fprintf(stderr, "\nInitEncoder Error: encode resolution %ux%u is below hardware minimum %ux%u\n",
+                encoderConfig->encodeWidth, encoderConfig->encodeHeight,
+                encoderConfig->videoCapabilities.minCodedExtent.width,
+                encoderConfig->videoCapabilities.minCodedExtent.height);
+        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    }
+    if (encoderConfig->encodeWidth > encoderConfig->videoCapabilities.maxCodedExtent.width ||
+        encoderConfig->encodeHeight > encoderConfig->videoCapabilities.maxCodedExtent.height) {
+        fprintf(stderr, "\nInitEncoder Error: encode resolution %ux%u exceeds hardware maximum %ux%u\n",
+                encoderConfig->encodeWidth, encoderConfig->encodeHeight,
+                encoderConfig->videoCapabilities.maxCodedExtent.width,
+                encoderConfig->videoCapabilities.maxCodedExtent.height);
+        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    }
+
+    result = encoderConfig->DetermineLevelTier();
+    if (result != VK_SUCCESS) {
+        return result;
     }
 
     if (encoderConfig->qualityLevel >= encoderConfig->videoEncodeCapabilities.maxQualityLevels) {
@@ -1442,23 +1459,6 @@ VkResult VkVideoEncoder::InitEncoder(VkSharedBaseObj<EncoderConfig>& encoderConf
                    m_qpMapTexelSize.width, m_qpMapTexelSize.height,
                    getFormatTexelSize(m_imageQpMapFormat));
         }
-    }
-
-    if (encoderConfig->encodeWidth < encoderConfig->videoCapabilities.minCodedExtent.width ||
-        encoderConfig->encodeHeight < encoderConfig->videoCapabilities.minCodedExtent.height) {
-        fprintf(stderr, "\nInitEncoder Error: encode resolution %ux%u is below hardware minimum %ux%u\n",
-                encoderConfig->encodeWidth, encoderConfig->encodeHeight,
-                encoderConfig->videoCapabilities.minCodedExtent.width,
-                encoderConfig->videoCapabilities.minCodedExtent.height);
-        return VK_ERROR_FORMAT_NOT_SUPPORTED;
-    }
-    if (encoderConfig->encodeWidth > encoderConfig->videoCapabilities.maxCodedExtent.width ||
-        encoderConfig->encodeHeight > encoderConfig->videoCapabilities.maxCodedExtent.height) {
-        fprintf(stderr, "\nInitEncoder Error: encode resolution %ux%u exceeds hardware maximum %ux%u\n",
-                encoderConfig->encodeWidth, encoderConfig->encodeHeight,
-                encoderConfig->videoCapabilities.maxCodedExtent.width,
-                encoderConfig->videoCapabilities.maxCodedExtent.height);
-        return VK_ERROR_FORMAT_NOT_SUPPORTED;
     }
 
     m_maxCodedExtent = { encoderConfig->encodeMaxWidth, encoderConfig->encodeMaxHeight }; // max coded size

@@ -85,7 +85,6 @@ StdVideoH264LevelIdc EncoderConfigH264::DetermineLevel(uint8_t dpbSize,
         return levelLimits[idx].level;
     }
 
-    assert(!"Invalid h264_level");
     return STD_VIDEO_H264_LEVEL_IDC_INVALID;
 }
 
@@ -560,7 +559,7 @@ VkResult EncoderConfigH264::InitVideoProfileCapabilities(const VulkanDeviceConte
     return VK_SUCCESS;
 }
 
-bool EncoderConfigH264::DetermineLevelTier()
+VkResult EncoderConfigH264::DetermineLevelTier()
 {
     uint32_t levelBitRate = ((rateControlMode != VK_VIDEO_ENCODE_RATE_CONTROL_MODE_DISABLED_BIT_KHR) && hrdBitrate == 0)
                                 ? averageBitrate // constrained by avg bitrate
@@ -576,9 +575,17 @@ bool EncoderConfigH264::DetermineLevelTier()
     // find lowest possible level
     levelIdc = DetermineLevel(dpbCount, levelBitRate, vbvBufferSize, frameRate);
     if (levelIdc == STD_VIDEO_H264_LEVEL_IDC_INVALID) {
-        return false;
+        LOG_ERROR("Failed to determine a suitable H.264 level for the given encoding parameters\n");
+        return VK_ERROR_INITIALIZATION_FAILED;
     }
-    return (levelIdc <= h264EncodeCapabilities.maxLevelIdc);
+
+    if (levelIdc > h264EncodeCapabilities.maxLevelIdc) {
+        LOG_ERROR("The encoding parameters require StdVideoH264LevelIdc %d, which is above the implementation maxLevelIdc %d.\n",
+                   levelIdc, h264EncodeCapabilities.maxLevelIdc);
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    }
+
+    return VK_SUCCESS;
 }
 
 int8_t EncoderConfigH264::InitDpbCount()

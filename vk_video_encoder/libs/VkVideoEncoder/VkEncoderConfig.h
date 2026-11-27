@@ -1038,7 +1038,7 @@ public:
     // These functions should be overwritten from the codec-specific classes
     virtual VkResult InitVideoProfileCapabilities(const VulkanDeviceContext* vkDevCtx) { return VK_ERROR_INITIALIZATION_FAILED; };
 
-    virtual bool DetermineLevelTier() = 0;
+    virtual VkResult DetermineLevelTier() = 0;
 
     virtual int8_t InitDpbCount() { return 16; };
 

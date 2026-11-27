@@ -192,7 +192,7 @@ struct EncoderConfigH265 : public EncoderConfig {
                           StdVideoH265SequenceParameterSetVui* vui = nullptr);
 
     bool IsSuitableLevel(uint32_t levelIdx, bool highTier);
-    virtual bool DetermineLevelTier() override;
+    virtual VkResult DetermineLevelTier() override;
     void InitializeSpsRefPicSet(SpsH265 *pSps);
 
 };

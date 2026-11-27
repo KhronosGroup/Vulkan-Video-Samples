@@ -190,7 +190,7 @@ struct EncoderConfigH264 : public EncoderConfig {
         return VK_ERROR_INVALID_VIDEO_STD_PARAMETERS_KHR;
     }
 
-    virtual bool DetermineLevelTier() override;
+    virtual VkResult DetermineLevelTier() override;
 
     virtual VkResult InitVideoProfileCapabilities(const VulkanDeviceContext* vkDevCtx) override;
 

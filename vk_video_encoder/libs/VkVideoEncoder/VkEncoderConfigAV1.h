@@ -136,7 +136,7 @@ struct EncoderConfigAV1 : public EncoderConfig {
 
     bool ValidateLevel(uint32_t lLevel, uint32_t lTier);
 
-    virtual bool DetermineLevelTier() override;
+    virtual VkResult DetermineLevelTier() override;
 
     uint32_t GetLevelMaxBitrate(uint32_t lLevel, uint32_t lTier) {
         if (lLevel < STD_VIDEO_AV1_LEVEL_4_0) {
