@@ -281,6 +281,7 @@ VkResult EncoderConfigAV1::InitVideoProfileCapabilities(const VulkanDeviceContex
         std::cout << "                          AV1 Encoder Capabilities" << std::endl;
         std::cout << sep << std::endl;
         std::cout << "  " << std::left << std::setw(48) << "flags" << ": 0x" << std::hex << av1EncodeCapabilities.flags << std::dec << std::endl;
+        std::cout << "  " << std::left << std::setw(48) << "maxLevel" << ": " << av1EncodeCapabilities.maxLevel << std::endl;
         std::cout << "  " << std::left << std::setw(48) << "maxSingleReferenceCount" << ": " << av1EncodeCapabilities.maxSingleReferenceCount << std::endl;
         std::cout << "  " << std::left << std::setw(48) << "singleReferenceNameMask" << ": 0x" << std::hex << av1EncodeCapabilities.singleReferenceNameMask << std::dec << std::endl;
         std::cout << "  " << std::left << std::setw(48) << "maxUnidirectionalCompoundReferenceCount" << ": " << av1EncodeCapabilities.maxUnidirectionalCompoundReferenceCount << std::endl;
@@ -403,7 +404,7 @@ bool EncoderConfigAV1::ValidateLevel(uint32_t lvl, uint32_t lvlTier)
     return true;
 }
 
-bool EncoderConfigAV1::DetermineLevelTier()
+VkResult EncoderConfigAV1::DetermineLevelTier()
 {
     uint32_t lvl = STD_VIDEO_AV1_LEVEL_2_0;
 
@@ -421,9 +422,17 @@ bool EncoderConfigAV1::DetermineLevelTier()
         }
     }
     if (lvl > STD_VIDEO_AV1_LEVEL_7_3) {
-        return false;
+        LOG_ERROR("Failed to determine a suitable AV1 level for the given encoding parameters.\n");
+        return VK_ERROR_INITIALIZATION_FAILED;
     }
-    return true;
+
+    if (level > av1EncodeCapabilities.maxLevel) {
+        LOG_ERROR("The encoding parameters require StdVideoAV1Level %d, which is above the implementation maxLevel %d\n",
+                   level, av1EncodeCapabilities.maxLevel);
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    }
+
+    return VK_SUCCESS;
 }
 
 bool EncoderConfigAV1::InitRateControl()

@@ -538,7 +538,7 @@ void EncoderConfigH265::InitializeSpsRefPicSet(SpsH265 *pSps)
     memset(&pSps->longTermRefPicsSps.lt_ref_pic_poc_lsb_sps, 0, sizeof(pSps->longTermRefPicsSps.lt_ref_pic_poc_lsb_sps));
 }
 
-bool EncoderConfigH265::DetermineLevelTier()
+VkResult EncoderConfigH265::DetermineLevelTier()
 {
     levelIdc = STD_VIDEO_H265_LEVEL_IDC_INVALID;
     general_tier_flag = 0;
@@ -561,9 +561,17 @@ bool EncoderConfigH265::DetermineLevelTier()
     }
 
     if (levelIdx >= levelLimitsTblSize) {
-        return false;
+        LOG_ERROR("Failed to determine a suitable H.265 level for the given encoding parameters.\n");
+        return VK_ERROR_INITIALIZATION_FAILED;
     }
-    return (levelIdc <= h265EncodeCapabilities.maxLevelIdc);
+
+    if (levelIdc > h265EncodeCapabilities.maxLevelIdc) {
+        LOG_ERROR("The encoding parameters require StdVideoH265LevelIdc %d, which is above the implementation maxLevelIdc %d.\n",
+                   levelIdc, h265EncodeCapabilities.maxLevelIdc);
+        return VK_ERROR_FEATURE_NOT_PRESENT;
+    }
+
+    return VK_SUCCESS;
 }
 
 bool EncoderConfigH265::InitRateControl()
