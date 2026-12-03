@@ -181,7 +181,12 @@ macro(download_shaderc_and_dependencies)
     set(SHADERC_SKIP_EXAMPLES ON CACHE BOOL "Skip examples" FORCE)
     set(SHADERC_SKIP_COPYRIGHT_CHECK ON CACHE BOOL "Disable Shaderc copyright check" FORCE)
     set(SHADERC_SKIP_TESTS ON CACHE BOOL "Skip tests" FORCE)
-    set(SHADERC_ENABLE_SHARED_CRT ON CACHE BOOL "Use shared CRT" FORCE)
+    # Match the parent CRT by default while respecting explicit cache settings.
+    if(CMAKE_MSVC_RUNTIME_LIBRARY AND NOT CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+        set(SHADERC_ENABLE_SHARED_CRT OFF CACHE BOOL "Use shared CRT")
+    else()
+        set(SHADERC_ENABLE_SHARED_CRT ON CACHE BOOL "Use shared CRT")
+    endif()
     set(SHADERC_STATIC_CRT OFF CACHE BOOL "Don't use static CRT" FORCE)
     set(SHADERC_ENABLE_WERROR OFF CACHE BOOL "Disable error on warning" FORCE)
 
