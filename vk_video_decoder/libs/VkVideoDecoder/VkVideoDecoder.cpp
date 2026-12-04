@@ -20,6 +20,7 @@
 #include <iostream>
 
 #include "VkVideoCore/VulkanVideoCapabilities.h"
+#include "VkCodecUtils/VulkanSamplerYcbcrConversion.h"
 #include "VkVideoDecoder/VkVideoDecoder.h"
 #include "nvidia_utils/vulkan/ycbcrvkinfo.h"
 #include "VkVSCommon.h"
@@ -375,22 +376,9 @@ int32_t VkVideoDecoder::StartVideoSequence(VkParserDetectedVideoFormat* pVideoFo
 
         const VkFormat inputFormat = dpbImageFormat;
 
-        const VkSamplerYcbcrConversionCreateInfo ycbcrConversionCreateInfo {
-                   VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-                   nullptr,
-                   inputFormat,
-                   ycbcrModelConversion,
-                   ycbcrRange,
-                   { VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY
-                   },
-                   VK_CHROMA_LOCATION_MIDPOINT,
-                   VK_CHROMA_LOCATION_MIDPOINT,
-                   VK_FILTER_LINEAR,
-                   false
-                   };
+        const VkSamplerYcbcrConversionCreateInfo ycbcrConversionCreateInfo =
+                VulkanSamplerYcbcrConversion::MakeCreateInfo(m_vkDevCtx, inputFormat,
+                                                             ycbcrModelConversion, ycbcrRange);
 
         static const VkSamplerCreateInfo samplerInfo = {
                    VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,

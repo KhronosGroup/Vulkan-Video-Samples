@@ -202,19 +202,10 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
     std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion;
 
     if (mpInfo && (imageResource->GetImageCreateInfo().usage & VK_IMAGE_USAGE_SAMPLED_BIT)) {
-        const VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo = {
-            VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-            NULL,
-            imageResource->GetImageCreateInfo().format,
-            VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709,
-            VK_SAMPLER_YCBCR_RANGE_ITU_NARROW,
-            { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY },
-            VK_CHROMA_LOCATION_MIDPOINT,
-            VK_CHROMA_LOCATION_MIDPOINT,
-            VK_FILTER_LINEAR,
-            false
-        };
+        const VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo =
+                VulkanSamplerYcbcrConversion::MakeCreateInfo(vkDevCtx, imageResource->GetImageCreateInfo().format,
+                                                             VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709,
+                                                             VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
 
         samplerYcbcrConversion = std::make_unique<VulkanSamplerYcbcrConversion>();
         VkResult result = samplerYcbcrConversion->CreateVulkanSampler(vkDevCtx, NULL, &defaultSamplerYcbcrConversionCreateInfo);

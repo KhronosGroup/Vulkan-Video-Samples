@@ -56,6 +56,18 @@ public:
                                  const VkSamplerCreateInfo* pSamplerCreateInfo,
                                  const VkSamplerYcbcrConversionCreateInfo* pSamplerYcbcrConversionCreateInfo);
 
+    // Identity swizzle and the requested chroma location, filter and explicit reconstruction
+    // (MIDPOINT, LINEAR and VK_FALSE when the caller has no preference), adjusted to what the
+    // format supports.
+    static VkSamplerYcbcrConversionCreateInfo MakeCreateInfo(const VulkanDeviceContext* vkDevCtx,
+                                                             VkFormat format,
+                                                             VkSamplerYcbcrModelConversion ycbcrModel,
+                                                             VkSamplerYcbcrRange ycbcrRange,
+                                                             VkChromaLocation xChromaOffset = VK_CHROMA_LOCATION_MIDPOINT,
+                                                             VkChromaLocation yChromaOffset = VK_CHROMA_LOCATION_MIDPOINT,
+                                                             VkFilter chromaFilter = VK_FILTER_LINEAR,
+                                                             VkBool32 forceExplicitReconstruction = VK_FALSE);
+
     VkSampler GetSampler() const {
       return m_sampler;
     }
@@ -100,6 +112,11 @@ public:
             const VkSamplerYcbcrConversionCreateInfo* pSamplerYcbcrConversionCreateInfo) const;
 
 private:
+    static VkFormatFeatureFlags GetConversionFormatFeatures(const VulkanDeviceContext* vkDevCtx,
+                                                            VkFormat format);
+    static void AdjustToFormatFeatures(VkSamplerYcbcrConversionCreateInfo& createInfo,
+                                       VkFormatFeatureFlags formatFeatures);
+
     const VulkanDeviceContext*         m_vkDevCtx;
     VkSamplerCreateInfo                m_samplerInfo;
     VkSamplerYcbcrConversionCreateInfo m_samplerYcbcrConversionCreateInfo;

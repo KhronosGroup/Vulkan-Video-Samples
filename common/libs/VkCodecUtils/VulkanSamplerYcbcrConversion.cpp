@@ -49,11 +49,20 @@ VkResult VulkanSamplerYcbcrConversion::CreateVulkanSampler(const VulkanDeviceCon
 
     VkSamplerYcbcrConversionInfo* pSamplerColorConversion = NULL;
     VkSamplerYcbcrConversionInfo samplerColorConversion = VkSamplerYcbcrConversionInfo();
+    VkFormatFeatureFlags formatFeatures = 0;
+    VkFilter chromaFilter = VK_FILTER_LINEAR;
     const VkMpFormatInfo* mpInfo = pSamplerYcbcrConversionCreateInfo ? YcbcrVkFormatInfo(pSamplerYcbcrConversionCreateInfo->format) : nullptr;
     if (mpInfo) {
 
+        // Keep the caller's values in m_samplerYcbcrConversionCreateInfo for SamplerRequiresUpdate();
+        // only the copy passed to Vulkan is adjusted to what the format supports.
         memcpy(&m_samplerYcbcrConversionCreateInfo, pSamplerYcbcrConversionCreateInfo, sizeof(m_samplerYcbcrConversionCreateInfo));
-        result = m_vkDevCtx->CreateSamplerYcbcrConversion(*m_vkDevCtx, &m_samplerYcbcrConversionCreateInfo, NULL, &m_samplerYcbcrConversion);
+        VkSamplerYcbcrConversionCreateInfo conversionCreateInfo = m_samplerYcbcrConversionCreateInfo;
+        formatFeatures = GetConversionFormatFeatures(m_vkDevCtx, conversionCreateInfo.format);
+        AdjustToFormatFeatures(conversionCreateInfo, formatFeatures);
+        chromaFilter = conversionCreateInfo.chromaFilter;
+
+        result = m_vkDevCtx->CreateSamplerYcbcrConversion(*m_vkDevCtx, &conversionCreateInfo, NULL, &m_samplerYcbcrConversion);
         if (result != VK_SUCCESS) {
             return result;
         }
@@ -74,10 +83,81 @@ VkResult VulkanSamplerYcbcrConversion::CreateVulkanSampler(const VulkanDeviceCon
     } else {
         memcpy(&m_samplerInfo, &defaultSamplerInfo, sizeof(defaultSamplerInfo));
     }
-    m_samplerInfo.pNext = pSamplerColorConversion;
-    result = m_vkDevCtx->CreateSampler(*m_vkDevCtx, &m_samplerInfo, nullptr, &m_sampler);
-
     m_samplerInfo.pNext = 0;
 
+    VkSamplerCreateInfo samplerInfo = m_samplerInfo;
+    samplerInfo.pNext = pSamplerColorConversion;
+    // VUID-VkSamplerCreateInfo-minFilter-01645
+    if (pSamplerColorConversion &&
+            !(formatFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_SEPARATE_RECONSTRUCTION_FILTER_BIT)) {
+        samplerInfo.minFilter = chromaFilter;
+        samplerInfo.magFilter = chromaFilter;
+    }
+    result = m_vkDevCtx->CreateSampler(*m_vkDevCtx, &samplerInfo, nullptr, &m_sampler);
+
     return result;
+}
+
+VkSamplerYcbcrConversionCreateInfo VulkanSamplerYcbcrConversion::MakeCreateInfo(const VulkanDeviceContext* vkDevCtx,
+                                                                              VkFormat format,
+                                                                              VkSamplerYcbcrModelConversion ycbcrModel,
+                                                                              VkSamplerYcbcrRange ycbcrRange,
+                                                                              VkChromaLocation xChromaOffset,
+                                                                              VkChromaLocation yChromaOffset,
+                                                                              VkFilter chromaFilter,
+                                                                              VkBool32 forceExplicitReconstruction)
+{
+    VkSamplerYcbcrConversionCreateInfo createInfo = {
+        VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
+        nullptr,
+        format,
+        ycbcrModel,
+        ycbcrRange,
+        { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
+          VK_COMPONENT_SWIZZLE_IDENTITY },
+        xChromaOffset,
+        yChromaOffset,
+        chromaFilter,
+        forceExplicitReconstruction
+    };
+    AdjustToFormatFeatures(createInfo, GetConversionFormatFeatures(vkDevCtx, format));
+    return createInfo;
+}
+
+VkFormatFeatureFlags VulkanSamplerYcbcrConversion::GetConversionFormatFeatures(const VulkanDeviceContext* vkDevCtx,
+                                                                               VkFormat format)
+{
+    VkFormatProperties formatProperties = {};
+    vkDevCtx->GetPhysicalDeviceFormatProperties(vkDevCtx->getPhysicalDevice(), format, &formatProperties);
+    return formatProperties.optimalTilingFeatures;
+}
+
+// VUID-VkSamplerYcbcrConversionCreateInfo-xChromaOffset-01651/01652, -chromaFilter-01657 and
+// -forceExplicitReconstruction-01656
+void VulkanSamplerYcbcrConversion::AdjustToFormatFeatures(VkSamplerYcbcrConversionCreateInfo& createInfo,
+                                                          VkFormatFeatureFlags formatFeatures)
+{
+    const VkChromaLocation supportedLocation = (formatFeatures & VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT) ?
+            VK_CHROMA_LOCATION_MIDPOINT : VK_CHROMA_LOCATION_COSITED_EVEN;
+    auto isSupported = [formatFeatures](VkChromaLocation location) {
+        return (location == VK_CHROMA_LOCATION_MIDPOINT) ?
+                ((formatFeatures & VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT) != 0) :
+                ((formatFeatures & VK_FORMAT_FEATURE_COSITED_CHROMA_SAMPLES_BIT) != 0);
+    };
+    if (!isSupported(createInfo.xChromaOffset)) {
+        createInfo.xChromaOffset = supportedLocation;
+    }
+    if (!isSupported(createInfo.yChromaOffset)) {
+        createInfo.yChromaOffset = supportedLocation;
+    }
+
+    if ((createInfo.chromaFilter == VK_FILTER_LINEAR) &&
+            !(formatFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT)) {
+        createInfo.chromaFilter = VK_FILTER_NEAREST;
+    }
+
+    if (createInfo.forceExplicitReconstruction &&
+            !(formatFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_CHROMA_RECONSTRUCTION_EXPLICIT_FORCEABLE_BIT)) {
+        createInfo.forceExplicitReconstruction = VK_FALSE;
+    }
 }

@@ -1853,22 +1853,11 @@ VkResult VkVideoEncoder::InitEncoder(VkSharedBaseObj<EncoderConfig>& encoderConf
         const VkSamplerYcbcrModelConversion ycbcrModelConversion = VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020;   // FIXME
         const YcbcrPrimariesConstants ycbcrPrimariesConstants = GetYcbcrPrimariesConstants(YcbcrBtStandardBt2020); // FIXME
 
-        const VkSamplerYcbcrConversionCreateInfo ycbcrConversionCreateInfo {
-                   VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-                   nullptr,
-                   m_imageInFormat,
-                   ycbcrModelConversion,
-                   ycbcrRange,
-                   { VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY
-                   },
-                   VK_CHROMA_LOCATION_MIDPOINT, // FIXME
-                   VK_CHROMA_LOCATION_MIDPOINT, // FIXME
-                   VK_FILTER_LINEAR,
-                   false
-                   };
+        const VkSamplerYcbcrConversionCreateInfo ycbcrConversionCreateInfo =
+            VulkanSamplerYcbcrConversion::MakeCreateInfo(m_vkDevCtx, m_imageInFormat,
+                                                         ycbcrModelConversion, ycbcrRange,
+                                                         encoderConfig->xChromaOffset,
+                                                         encoderConfig->yChromaOffset);
 
         static const VkSamplerCreateInfo samplerInfo = {
                    VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
