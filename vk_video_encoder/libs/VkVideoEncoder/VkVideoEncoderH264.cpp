@@ -664,6 +664,11 @@ VkResult VkVideoEncoderH264::EncodeFrame(VkSharedBaseObj<VkVideoEncodeFrameInfo>
     // provided offset into the bitstream buffer.
     pFrameInfo->encodeInfo.dstBufferOffset = 0;
 
+    VkResult result = SetDstBufferRange(pFrameInfo->encodeInfo, size);
+    if (result != VK_SUCCESS) {
+        return result;
+    }
+
     if (m_rateControlInfo.rateControlMode == VK_VIDEO_ENCODE_RATE_CONTROL_MODE_DISABLED_BIT_KHR) {
         int32_t constantQp = 0;
 
