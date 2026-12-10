@@ -25,6 +25,17 @@ static bool HasChromaLocation(VkFormatFeatureFlags formatFeatures)
                               VK_FORMAT_FEATURE_COSITED_CHROMA_SAMPLES_BIT)) != 0;
 }
 
+static bool SameConversionCreateInfo(const VkSamplerYcbcrConversionCreateInfo& a,
+                                     const VkSamplerYcbcrConversionCreateInfo& b)
+{
+    return (a.format == b.format) && (a.ycbcrModel == b.ycbcrModel) && (a.ycbcrRange == b.ycbcrRange) &&
+           (a.components.r == b.components.r) && (a.components.g == b.components.g) &&
+           (a.components.b == b.components.b) && (a.components.a == b.components.a) &&
+           (a.xChromaOffset == b.xChromaOffset) && (a.yChromaOffset == b.yChromaOffset) &&
+           (a.chromaFilter == b.chromaFilter) &&
+           (a.forceExplicitReconstruction == b.forceExplicitReconstruction);
+}
+
 bool VulkanSamplerYcbcrConversion::SamplerRequiresUpdate(const VkSamplerCreateInfo* pSamplerCreateInfo,
                                                          const VkSamplerYcbcrConversionCreateInfo* pSamplerYcbcrConversionCreateInfo) const
 {
@@ -35,7 +46,7 @@ bool VulkanSamplerYcbcrConversion::SamplerRequiresUpdate(const VkSamplerCreateIn
     }
 
     if (pSamplerYcbcrConversionCreateInfo) {
-        if (memcmp(&m_samplerYcbcrConversionCreateInfo, pSamplerYcbcrConversionCreateInfo, sizeof(m_samplerYcbcrConversionCreateInfo))) {
+        if (!SameConversionCreateInfo(m_samplerYcbcrConversionCreateInfo, *pSamplerYcbcrConversionCreateInfo)) {
             return true;
         }
     }
