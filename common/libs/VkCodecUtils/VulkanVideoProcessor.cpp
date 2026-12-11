@@ -28,6 +28,7 @@
 
 #include "VkCodecUtils/Helpers.h"
 #include "VkCodecUtils/VulkanDeviceContext.h"
+#include "VkCodecUtils/VulkanSamplerYcbcrConversion.h"
 #include "VkVideoCore/VulkanVideoCapabilities.h"
 #include "VkVSCommon.h"
 #include "VulkanVideoProcessor.h"
@@ -71,9 +72,22 @@ VkResult VulkanVideoProcessor::Initialize(const VulkanDeviceContext* vkDevCtx,
 
     m_usesStreamDemuxer = m_videoStreamDemuxer->IsStreamDemuxerEnabled();
     m_usesFramePreparser = m_videoStreamDemuxer->HasFramePreparser();
+    m_enablePostProcessFilter = enablePostProcessFilter;
+    m_postProcessFilterType = postProcessFilterType;
 
     if (verbose) {
         m_videoStreamDemuxer->DumpStreamParameters();
+    }
+
+    // The display samples the decoded frames through a YCbCr conversion; decoding to a file does not.
+    // AttachSwapchain() creates that conversion before decoding starts, from this format guessed
+    // from the bit depth, so reject it here; VkVideoDecoder checks the real output format.
+    const VkFormat frameImageFormat = GetFrameImageFormat();
+    if (enableDisplayPresent && YcbcrVkFormatInfo(frameImageFormat) &&
+            !VulkanSamplerYcbcrConversion::IsConversionSupported(vkDevCtx, frameImageFormat)) {
+        fprintf(stderr, "\nERROR: presenting %d-bit content is not supported: format %d has no "
+                "sampler YCbCr conversion\n", m_videoStreamDemuxer->GetBitDepth(), frameImageFormat);
+        return VK_ERROR_FORMAT_NOT_SUPPORTED;
     }
 
     VkResult result =  VulkanVideoFrameBuffer::Create(vkDevCtx, m_vkVideoFrameBuffer);
@@ -183,6 +197,12 @@ VkFormat VulkanVideoProcessor::GetFrameImageFormat()  const
         } else {
             assert(0);
         }
+    }
+
+    if (m_enablePostProcessFilter && (frameImageFormat != VK_FORMAT_UNDEFINED)) {
+        // The display samples the filter output, not the decoded image.
+        frameImageFormat = VulkanFilterYuvCompute::GetOutputFormat(m_postProcessFilterType,
+                                                                   frameImageFormat, frameImageFormat);
     }
 
     return frameImageFormat;

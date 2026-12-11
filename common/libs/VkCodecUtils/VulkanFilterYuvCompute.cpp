@@ -71,9 +71,12 @@ VkResult VulkanFilterYuvCompute::Init(const VkSamplerYcbcrConversionCreateInfo* 
                                 );
 
     if (pYcbcrConversionCreateInfo) {
+         // Multi-planar inputs are read through per-plane views, so the filter works without
+         // a conversion when the format can't have one.
          result = m_samplerYcbcrConversion.CreateVulkanSampler(m_vkDevCtx,
                                                                pSamplerCreateInfo,
-                                                               pYcbcrConversionCreateInfo);
+                                                               pYcbcrConversionCreateInfo,
+                                                               true); // conversionOptional
          if (result != VK_SUCCESS) {
              assert(!"ERROR: samplerYcbcrConversion!");
              return result;

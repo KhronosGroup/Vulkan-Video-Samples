@@ -201,14 +201,28 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
     // The conversion handle must outlive the image view that references it in pNext.
     std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion;
 
-    if (mpInfo && (imageResource->GetImageCreateInfo().usage & VK_IMAGE_USAGE_SAMPLED_BIT)) {
+    VkImageViewUsageCreateInfo viewUsageInfo = { VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO };
+    const VkImageUsageFlags imageUsage = imageResource->GetImageCreateInfo().usage;
+
+    if (mpInfo && (imageUsage & VK_IMAGE_USAGE_SAMPLED_BIT) &&
+            !VulkanSamplerYcbcrConversion::IsConversionSupported(vkDevCtx, viewInfo.format)) {
+        // VUID-VkImageViewCreateInfo-format-06415: without a conversion the view can't be sampled.
+        viewUsageInfo.usage = imageUsage & ~VK_IMAGE_USAGE_SAMPLED_BIT;
+        // VUID-VkImageViewUsageCreateInfo-usage-requiredbitmask
+        if (viewUsageInfo.usage == 0) {
+            LOG_ERROR("format %d has no sampler YCbCr conversion support and the image is only sampled\n",
+                      viewInfo.format);
+            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        }
+        viewInfo.pNext = &viewUsageInfo;
+    } else if (mpInfo && (imageUsage & VK_IMAGE_USAGE_SAMPLED_BIT)) {
         const VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo =
                 VulkanSamplerYcbcrConversion::MakeCreateInfo(vkDevCtx, imageResource->GetImageCreateInfo().format,
                                                              VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709,
                                                              VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
 
         samplerYcbcrConversion = std::make_unique<VulkanSamplerYcbcrConversion>();
-        VkResult result = samplerYcbcrConversion->CreateVulkanSampler(vkDevCtx, NULL, &defaultSamplerYcbcrConversionCreateInfo);
+        VkResult result = samplerYcbcrConversion->CreateConversion(vkDevCtx, defaultSamplerYcbcrConversionCreateInfo);
         if (result != VK_SUCCESS) {
             return result;
         }

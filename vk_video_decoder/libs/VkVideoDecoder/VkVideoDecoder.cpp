@@ -451,6 +451,17 @@ int32_t VkVideoDecoder::StartVideoSequence(VkParserDetectedVideoFormat* pVideoFo
 
     }
 
+    // The display samples the output through a YCbCr conversion; decoding to a file does not.
+    // VulkanVideoProcessor only checked a format guessed from the bit depth; this one can differ
+    // (driver choice, compute filter output, bit depth change mid-stream).
+    // Checked after the filter setup: without a filter the display samples the decode output.
+    const VkFormat displayFormat = m_enableDecodeComputeFilter ? outputFormat : outImageFormat;
+    if (m_enableGraphicsSampleFromDecodeOutput && YcbcrVkFormatInfo(displayFormat) &&
+            !VulkanSamplerYcbcrConversion::IsConversionSupported(m_vkDevCtx, displayFormat)) {
+        FAIL_WITH_RESULT(VK_ERROR_FORMAT_NOT_SUPPORTED,
+                         "output format has no sampler YCbCr conversion support for display");
+    }
+
     if ((m_enableDecodeComputeFilter == VK_FALSE) && (m_useLinearOutput == VK_TRUE)) {
 
         // If the compute filter is not enabled and we need linear images
