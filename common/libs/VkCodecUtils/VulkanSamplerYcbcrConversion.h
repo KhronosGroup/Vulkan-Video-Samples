@@ -30,7 +30,9 @@ public:
           m_samplerInfo(),
           m_samplerYcbcrConversionCreateInfo(),
           m_samplerYcbcrConversion(),
-          m_sampler()
+          m_sampler(),
+          m_formatFeatures(0),
+          m_adjustedChromaFilter(VK_FILTER_LINEAR)
     {
 
     }
@@ -52,12 +54,40 @@ public:
         m_samplerYcbcrConversion = VkSamplerYcbcrConversion(0);
     }
 
+    // With conversionOptional, a format that IsConversionSupported() rejects gets neither a
+    // conversion nor a sampler (GetSampler() returns VK_NULL_HANDLE), but the create infos are
+    // still recorded.
     VkResult CreateVulkanSampler(const VulkanDeviceContext* vkDevCtx,
                                  const VkSamplerCreateInfo* pSamplerCreateInfo,
-                                 const VkSamplerYcbcrConversionCreateInfo* pSamplerYcbcrConversionCreateInfo);
+                                 const VkSamplerYcbcrConversionCreateInfo* pSamplerYcbcrConversionCreateInfo,
+                                 bool conversionOptional = false);
+
+    // Creates only the VkSamplerYcbcrConversion, e.g. for VkImageViewCreateInfo::pNext.
+    VkResult CreateConversion(const VulkanDeviceContext* vkDevCtx,
+                              const VkSamplerYcbcrConversionCreateInfo& createInfo);
+
+    // False when the format supports neither chroma location (VUID-VkSamplerYcbcrConversionCreateInfo-format-01650),
+    // e.g. P010 on ANV, which exposes it for video only.
+    static bool IsConversionSupported(const VulkanDeviceContext* vkDevCtx, VkFormat format);
+
+    // Identity swizzle and the requested chroma location, filter and explicit reconstruction
+    // (MIDPOINT, LINEAR and VK_FALSE when the caller has no preference), adjusted to what the
+    // format supports.
+    static VkSamplerYcbcrConversionCreateInfo MakeCreateInfo(const VulkanDeviceContext* vkDevCtx,
+                                                             VkFormat format,
+                                                             VkSamplerYcbcrModelConversion ycbcrModel,
+                                                             VkSamplerYcbcrRange ycbcrRange,
+                                                             VkChromaLocation xChromaOffset = VK_CHROMA_LOCATION_MIDPOINT,
+                                                             VkChromaLocation yChromaOffset = VK_CHROMA_LOCATION_MIDPOINT,
+                                                             VkFilter chromaFilter = VK_FILTER_LINEAR,
+                                                             VkBool32 forceExplicitReconstruction = VK_FALSE);
 
     VkSampler GetSampler() const {
       return m_sampler;
+    }
+
+    VkSamplerYcbcrConversion GetSamplerYcbcrConversion() const {
+        return m_samplerYcbcrConversion;
     }
 
     const VkSamplerYcbcrConversionCreateInfo& GetSamplerYcbcrConversionCreateInfo() const
@@ -96,11 +126,18 @@ public:
             const VkSamplerYcbcrConversionCreateInfo* pSamplerYcbcrConversionCreateInfo) const;
 
 private:
+    static VkFormatFeatureFlags GetConversionFormatFeatures(const VulkanDeviceContext* vkDevCtx,
+                                                            VkFormat format);
+    static void AdjustToFormatFeatures(VkSamplerYcbcrConversionCreateInfo& createInfo,
+                                       VkFormatFeatureFlags formatFeatures);
+
     const VulkanDeviceContext*         m_vkDevCtx;
     VkSamplerCreateInfo                m_samplerInfo;
     VkSamplerYcbcrConversionCreateInfo m_samplerYcbcrConversionCreateInfo;
     VkSamplerYcbcrConversion           m_samplerYcbcrConversion;
     VkSampler                          m_sampler;
+    VkFormatFeatureFlags               m_formatFeatures;
+    VkFilter                           m_adjustedChromaFilter;
 };
 
 #endif /* _VULKANSAMPLERYCBCRCONVERSION_H_ */

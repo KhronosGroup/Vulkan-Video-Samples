@@ -22,6 +22,7 @@
 
 #include "VkCodecUtils/Helpers.h"
 #include "VkCodecUtils/VulkanDeviceContext.h"
+#include "VkCodecUtils/VulkanSamplerYcbcrConversion.h"
 #include "VkShell/Shell.h"
 #include "VkCodecUtils/VulkanVideoUtils.h"
 #include "VulkanFrame.h"
@@ -195,19 +196,9 @@ int VulkanFrame<FrameDataType>::AttachSwapchain(const Shell& sh)
 
     // Create per a frame draw context num == mSwapchainNumBufs.
 
-    const static VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo = {
-        VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-        NULL,
-        imageFormat,
-        m_samplerYcbcrModelConversion,
-        m_samplerYcbcrRange,
-        { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
-            VK_COMPONENT_SWIZZLE_IDENTITY },
-        VK_CHROMA_LOCATION_MIDPOINT,
-        VK_CHROMA_LOCATION_MIDPOINT,
-        VK_FILTER_LINEAR,
-        false
-    };
+    const VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo =
+            VulkanSamplerYcbcrConversion::MakeCreateInfo(m_videoRenderer->m_vkDevCtx, imageFormat,
+                                                         m_samplerYcbcrModelConversion, m_samplerYcbcrRange);
 
     // Create Vulkan's RenderPass
     VkResult result = m_videoRenderer->m_renderPass.CreateRenderPass(m_videoRenderer->m_vkDevCtx, ctx.format.format);
@@ -444,28 +435,16 @@ VkResult VulkanFrame<FrameDataType>::DrawFrame( int32_t            renderIndex,
 
     if (pPerDrawContext->samplerYcbcrConversion.GetSamplerYcbcrConversionCreateInfo().format != imageFormat) {
 
-        const static VkSamplerYcbcrConversionCreateInfo newSamplerYcbcrConversionCreateInfo = {
-            VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-            NULL,
-            imageFormat,
-            m_samplerYcbcrModelConversion, // FIXME: consider/update the ITU 601, 709, 2020
-            m_samplerYcbcrRange,           // FIXME: consider/update the ITU range
-#ifndef NV_RMAPI_TEGRA
-            { VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_IDENTITY },
-#else
-            { VK_COMPONENT_SWIZZLE_B,
-                VK_COMPONENT_SWIZZLE_IDENTITY,
-                VK_COMPONENT_SWIZZLE_R,
-                VK_COMPONENT_SWIZZLE_IDENTITY },
+        VkSamplerYcbcrConversionCreateInfo newSamplerYcbcrConversionCreateInfo =
+                VulkanSamplerYcbcrConversion::MakeCreateInfo(m_videoRenderer->m_vkDevCtx, imageFormat,
+                                                             m_samplerYcbcrModelConversion, // FIXME: consider/update the ITU 601, 709, 2020
+                                                             m_samplerYcbcrRange);          // FIXME: consider/update the ITU range
+#ifdef NV_RMAPI_TEGRA
+        newSamplerYcbcrConversionCreateInfo.components = { VK_COMPONENT_SWIZZLE_B,
+                                                           VK_COMPONENT_SWIZZLE_IDENTITY,
+                                                           VK_COMPONENT_SWIZZLE_R,
+                                                           VK_COMPONENT_SWIZZLE_IDENTITY };
 #endif
-            VK_CHROMA_LOCATION_MIDPOINT,
-            VK_CHROMA_LOCATION_MIDPOINT,
-            VK_FILTER_LINEAR,
-            false
-        };
 
         if (pPerDrawContext->samplerYcbcrConversion.SamplerRequiresUpdate(nullptr, &newSamplerYcbcrConversionCreateInfo)) {
             m_videoRenderer->m_renderInfo.UpdatePerDrawContexts(pPerDrawContext, &m_viewport, &m_scissor,

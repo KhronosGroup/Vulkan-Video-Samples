@@ -92,6 +92,8 @@ private:
         , m_usesStreamDemuxer(false)
         , m_usesFramePreparser(false)
         , m_dryRun(false)
+        , m_enablePostProcessFilter(false)
+        , m_postProcessFilterType(VulkanFilterYuvCompute::YCBCRCOPY)
         , m_loopCount(1)
         , m_startFrame(0)
         , m_maxFrameCount(-1)
@@ -126,6 +128,8 @@ private:
     uint32_t m_usesStreamDemuxer : 1;
     uint32_t m_usesFramePreparser : 1;
     uint32_t m_dryRun : 1;
+    uint32_t m_enablePostProcessFilter : 1;
+    VulkanFilterYuvCompute::FilterType m_postProcessFilterType;
     int32_t   m_loopCount;
     uint32_t  m_startFrame;
     int32_t   m_maxFrameCount;

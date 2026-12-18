@@ -15,9 +15,11 @@
 */
 
 #include <atomic>
+#include <memory>
 #include "VkCodecUtils/HelpersDispatchTable.h"
 #include "VkCodecUtils/Helpers.h"
 #include "VkCodecUtils/VulkanDeviceContext.h"
+#include "VkCodecUtils/VulkanSamplerYcbcrConversion.h"
 #include "nvidia_utils/vulkan/ycbcrvkinfo.h"
 #include "VkImageResource.h"
 
@@ -190,43 +192,91 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
                             VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY};
     viewInfo.subresourceRange = imageSubresourceRange;
     viewInfo.flags = 0;
-    VkResult result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
-    if (result != VK_SUCCESS) {
-        return result;
-    }
-    numViews++;
 
     const VkMpFormatInfo* mpInfo = YcbcrVkFormatInfo(viewInfo.format);
-    if (mpInfo) {
-        uint32_t numPlanes = 0;
-        // Create separate image views for Y and CbCr planes
-        viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the Y plane
-        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
-        result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+    VkSamplerYcbcrConversionInfo ycbcrInfo = {};
+    ycbcrInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO;
+
+    // Owned locally until handed off to VkImageResourceView at the end.
+    // The conversion handle must outlive the image view that references it in pNext.
+    std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion;
+
+    VkImageViewUsageCreateInfo viewUsageInfo = { VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO };
+    const VkImageUsageFlags imageUsage = imageResource->GetImageCreateInfo().usage;
+
+    if (mpInfo && (imageUsage & VK_IMAGE_USAGE_SAMPLED_BIT) &&
+            !VulkanSamplerYcbcrConversion::IsConversionSupported(vkDevCtx, viewInfo.format)) {
+        // VUID-VkImageViewCreateInfo-format-06415: without a conversion the view can't be sampled.
+        viewUsageInfo.usage = imageUsage & ~VK_IMAGE_USAGE_SAMPLED_BIT;
+        // VUID-VkImageViewUsageCreateInfo-usage-requiredbitmask
+        if (viewUsageInfo.usage == 0) {
+            LOG_ERROR("format %d has no sampler YCbCr conversion support and the image is only sampled\n",
+                      viewInfo.format);
+            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        }
+        viewInfo.pNext = &viewUsageInfo;
+    } else if (mpInfo && (imageUsage & VK_IMAGE_USAGE_SAMPLED_BIT)) {
+        const VkSamplerYcbcrConversionCreateInfo defaultSamplerYcbcrConversionCreateInfo =
+                VulkanSamplerYcbcrConversion::MakeCreateInfo(vkDevCtx, imageResource->GetImageCreateInfo().format,
+                                                             VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709,
+                                                             VK_SAMPLER_YCBCR_RANGE_ITU_NARROW);
+
+        samplerYcbcrConversion = std::make_unique<VulkanSamplerYcbcrConversion>();
+        VkResult result = samplerYcbcrConversion->CreateConversion(vkDevCtx, defaultSamplerYcbcrConversionCreateInfo);
         if (result != VK_SUCCESS) {
             return result;
         }
+
+        ycbcrInfo.conversion = samplerYcbcrConversion->GetSamplerYcbcrConversion();
+        viewInfo.pNext = &ycbcrInfo;
+    }
+
+    // On failure, destroy the views created so far before samplerYcbcrConversion goes out of scope.
+    auto createView = [&]() -> VkResult {
+        VkResult res = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+        if (res != VK_SUCCESS) {
+            while (numViews > 0) {
+                vkDevCtx->DestroyImageView(device, imageViews[--numViews], nullptr);
+            }
+            return res;
+        }
         numViews++;
+        return VK_SUCCESS;
+    };
+
+    VkResult result = createView();
+    if (result != VK_SUCCESS) {
+        return result;
+    }
+
+    if (mpInfo) {
+        uint32_t numPlanes = 0;
+        // Create separate image views for Y and CbCr planes
+        viewInfo.pNext = NULL;
+        viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the Y plane
+        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
+        result = createView();
+        if (result != VK_SUCCESS) {
+            return result;
+        }
         numPlanes++;
 
         if (mpInfo->planesLayout.numberOfExtraPlanes > 0) {
             viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the CbCr plane
             viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
-            result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+            result = createView();
             if (result != VK_SUCCESS) {
                 return result;
             }
-            numViews++;
             numPlanes++;
 
             if (mpInfo->planesLayout.numberOfExtraPlanes > 1) {
                 viewInfo.format = mpInfo->vkPlaneFormat[numPlanes];  // For the CbCr plane
                 viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_PLANE_0_BIT << numPlanes;
-                result = vkDevCtx->CreateImageView(device, &viewInfo, nullptr, &imageViews[numViews]);
+                result = createView();
                 if (result != VK_SUCCESS) {
                     return result;
                 }
-                numViews++;
                 numPlanes++;
             }
         }
@@ -234,9 +284,25 @@ VkResult VkImageResourceView::Create(const VulkanDeviceContext* vkDevCtx,
 
     imageResourceView = new VkImageResourceView(vkDevCtx, imageResource,
                                                 numViews, numViews - 1,
-                                                imageViews, imageSubresourceRange);
+                                                imageViews, imageSubresourceRange,
+                                                std::move(samplerYcbcrConversion));
 
     return result;
+}
+
+VkImageResourceView::VkImageResourceView(const VulkanDeviceContext* vkDevCtx,
+                                         VkSharedBaseObj<VkImageResource>& imageResource,
+                                         uint32_t numViews, uint32_t numPlanes,
+                                         VkImageView imageViews[4], VkImageSubresourceRange &imageSubresourceRange,
+                                         std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion)
+   : m_refCount(0), m_vkDevCtx(vkDevCtx), m_imageResource(imageResource),
+     m_imageViews{VK_NULL_HANDLE}, m_imageSubresourceRange(imageSubresourceRange),
+     m_numViews(numViews), m_numPlanes(numPlanes),
+     m_samplerYcbcrConversion(std::move(samplerYcbcrConversion))
+{
+    for (uint32_t imageViewIndx = 0; imageViewIndx < m_numViews; imageViewIndx++) {
+        m_imageViews[imageViewIndx] = imageViews[imageViewIndx];
+    }
 }
 
 VkImageResourceView::~VkImageResourceView()
@@ -247,6 +313,9 @@ VkImageResourceView::~VkImageResourceView()
             m_imageViews[imageViewIndx] = VK_NULL_HANDLE;
         }
     }
+
+    // Destroy ycbcr conversion after all image views referencing it have been destroyed.
+    m_samplerYcbcrConversion.reset();
 
     m_imageResource = nullptr;
     m_vkDevCtx = nullptr;

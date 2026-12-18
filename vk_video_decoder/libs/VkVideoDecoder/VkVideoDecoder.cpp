@@ -20,6 +20,7 @@
 #include <iostream>
 
 #include "VkVideoCore/VulkanVideoCapabilities.h"
+#include "VkCodecUtils/VulkanSamplerYcbcrConversion.h"
 #include "VkVideoDecoder/VkVideoDecoder.h"
 #include "nvidia_utils/vulkan/ycbcrvkinfo.h"
 #include "VkVSCommon.h"
@@ -375,22 +376,9 @@ int32_t VkVideoDecoder::StartVideoSequence(VkParserDetectedVideoFormat* pVideoFo
 
         const VkFormat inputFormat = dpbImageFormat;
 
-        const VkSamplerYcbcrConversionCreateInfo ycbcrConversionCreateInfo {
-                   VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
-                   nullptr,
-                   inputFormat,
-                   ycbcrModelConversion,
-                   ycbcrRange,
-                   { VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY,
-                     VK_COMPONENT_SWIZZLE_IDENTITY
-                   },
-                   VK_CHROMA_LOCATION_MIDPOINT,
-                   VK_CHROMA_LOCATION_MIDPOINT,
-                   VK_FILTER_LINEAR,
-                   false
-                   };
+        const VkSamplerYcbcrConversionCreateInfo ycbcrConversionCreateInfo =
+                VulkanSamplerYcbcrConversion::MakeCreateInfo(m_vkDevCtx, inputFormat,
+                                                             ycbcrModelConversion, ycbcrRange);
 
         static const VkSamplerCreateInfo samplerInfo = {
                    VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -461,6 +449,17 @@ int32_t VkVideoDecoder::StartVideoSequence(VkParserDetectedVideoFormat* pVideoFo
             m_enableDecodeComputeFilter = VK_FALSE;
         }
 
+    }
+
+    // The display samples the output through a YCbCr conversion; decoding to a file does not.
+    // VulkanVideoProcessor only checked a format guessed from the bit depth; this one can differ
+    // (driver choice, compute filter output, bit depth change mid-stream).
+    // Checked after the filter setup: without a filter the display samples the decode output.
+    const VkFormat displayFormat = m_enableDecodeComputeFilter ? outputFormat : outImageFormat;
+    if (m_enableGraphicsSampleFromDecodeOutput && YcbcrVkFormatInfo(displayFormat) &&
+            !VulkanSamplerYcbcrConversion::IsConversionSupported(m_vkDevCtx, displayFormat)) {
+        FAIL_WITH_RESULT(VK_ERROR_FORMAT_NOT_SUPPORTED,
+                         "output format has no sampler YCbCr conversion support for display");
     }
 
     if ((m_enableDecodeComputeFilter == VK_FALSE) && (m_useLinearOutput == VK_TRUE)) {

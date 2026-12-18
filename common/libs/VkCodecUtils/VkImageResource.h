@@ -17,9 +17,12 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <vulkan_interfaces.h>
 #include "VkCodecUtils/VkVideoRefCountBase.h"
 #include "VkCodecUtils/VulkanDeviceMemoryImpl.h"
+
+class VulkanSamplerYcbcrConversion;
 
 class VkImageResource : public VkVideoRefCountBase
 {
@@ -162,20 +165,15 @@ private:
     VkImageSubresourceRange          m_imageSubresourceRange;
     uint32_t                         m_numViews;
     uint32_t                         m_numPlanes;
+    // Must outlive m_imageViews that reference it via pNext.
+    std::unique_ptr<VulkanSamplerYcbcrConversion> m_samplerYcbcrConversion;
 
 
     VkImageResourceView(const VulkanDeviceContext* vkDevCtx,
                         VkSharedBaseObj<VkImageResource>& imageResource,
                         uint32_t numViews, uint32_t numPlanes,
-                        VkImageView imageViews[4], VkImageSubresourceRange &imageSubresourceRange)
-       : m_refCount(0), m_vkDevCtx(vkDevCtx), m_imageResource(imageResource),
-         m_imageViews{VK_NULL_HANDLE}, m_imageSubresourceRange(imageSubresourceRange),
-         m_numViews(numViews), m_numPlanes(numPlanes)
-    {
-        for (uint32_t imageViewIndx = 0; imageViewIndx < m_numViews; imageViewIndx++) {
-            m_imageViews[imageViewIndx] = imageViews[imageViewIndx];
-        }
-    }
+                        VkImageView imageViews[4], VkImageSubresourceRange &imageSubresourceRange,
+                        std::unique_ptr<VulkanSamplerYcbcrConversion> samplerYcbcrConversion);
 
     virtual ~VkImageResourceView();
 };
