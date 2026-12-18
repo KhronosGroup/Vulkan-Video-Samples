@@ -38,7 +38,11 @@
 PFN_vkGetInstanceProcAddr VulkanDeviceContext::LoadVk(VulkanLibraryHandleType &vulkanLibHandle,
                                                       const char * pCustomLoader)
 {
+#ifdef __APPLE__
+    const char filename[] = "libvulkan.1.dylib";
+#else
     const char filename[] = "libvulkan.so.1";
+#endif
     void *handle = nullptr, *symbol = nullptr;
 
     if (pCustomLoader) {
