@@ -16,10 +16,12 @@
 
 #include "VkVideoEncoder/VkEncoderConfig.h"
 #include "VkVideoEncoder/VkVideoEncoder.h"
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
 #include "VkCodecUtils/VulkanVideoDisplayQueue.h"
 #include "VkCodecUtils/VulkanVideoEncodeDisplayQueue.h"
 #include "VkCodecUtils/VulkanEncoderFrameProcessor.h"
 #include "VkShell/Shell.h"
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 
 int main(int argc, const char* argv[])
 {
@@ -38,11 +40,13 @@ int main(int argc, const char* argv[])
         nullptr
     };
 
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
     static const char* const requiredWsiInstanceExtensions[] = {
         // Required generic WSI extensions
         VK_KHR_SURFACE_EXTENSION_NAME,
         nullptr
     };
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 
     static const char* const requiredDeviceExtension[] = {
 #if defined(__linux) || defined(__linux__) || defined(linux)
@@ -56,6 +60,7 @@ int main(int argc, const char* argv[])
         nullptr
     };
 
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
     static const char* const requiredWsiDeviceExtension[] = {
         // Add the WSI required device extensions
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,
@@ -64,6 +69,7 @@ int main(int argc, const char* argv[])
 #endif
         nullptr
     };
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 
     static const char* const optinalDeviceExtension[] = {
         VK_EXT_YCBCR_2PLANE_444_FORMATS_EXTENSION_NAME,
@@ -89,6 +95,7 @@ int main(int argc, const char* argv[])
 
     vkDevCtxt.SetVideoEncodeFeedback2Enabled(encoderConfig->EncodeFeedback2Requested());
 
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
     /********** Start WSI instance extensions support *******************************************/
     if (encoderConfig->enableFramePresent) {
         const std::vector<VkExtensionProperties>& wsiRequiredInstanceInstanceExtensions =
@@ -105,6 +112,7 @@ int main(int argc, const char* argv[])
         vkDevCtxt.AddReqDeviceExtensions(requiredWsiDeviceExtension);
     }
     /********** End WSI instance extensions support *******************************************/
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 
     VkResult result = vkDevCtxt.InitVulkanDevice(encoderConfig->appName.c_str(), VK_NULL_HANDLE,
                                                  encoderConfig->verbose);
@@ -123,7 +131,6 @@ int main(int argc, const char* argv[])
         return EXIT_FAILURE;
     }
 
-    const bool supportsDisplay = true;
     const int32_t numEncodeQueues = ((encoderConfig->queueId != 0) ||
                                      (encoderConfig->enableHwLoadBalancing != 0)) ?
                                      -1 : // all available HW encoders
@@ -141,6 +148,8 @@ int main(int argc, const char* argv[])
         requestVideoComputeQueueMask = VK_QUEUE_COMPUTE_BIT;
     }
 
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
+    const bool supportsDisplay = true;
     VkSharedBaseObj<VulkanVideoDisplayQueue<VulkanEncoderInputFrame>> videoDispayQueue;
     result = CreateVulkanVideoEncodeDisplayQueue(&vkDevCtxt,
                                                  encoderConfig->encodeWidth,
@@ -157,8 +166,10 @@ int main(int argc, const char* argv[])
     if (result != VK_SUCCESS) {
         return EXIT_FAILURE;
     }
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 
     VkSharedBaseObj<VkVideoEncoder> encoder; // the encoder's instance
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
     if (supportsDisplay && encoderConfig->enableFramePresent) {
 
         VkSharedBaseObj<Shell> displayShell;
@@ -234,7 +245,9 @@ int main(int argc, const char* argv[])
 
         // std::this_thread::sleep_for(std::chrono::seconds(5));
 
-    } else {
+    } else
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
+    {
 
         // No display presentation and no decoder - just the encoder
         result = vkDevCtxt.InitPhysicalDevice(encoderConfig->deviceId, encoderConfig->deviceUUID,
