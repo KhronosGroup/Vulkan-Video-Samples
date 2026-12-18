@@ -24,8 +24,11 @@
 #include "VkCodecUtils/DecoderConfig.h"
 #include "VkCodecUtils/VulkanDeviceContext.h"
 #include "VkCodecUtils/VulkanVideoProcessor.h"
+#include "VkCodecUtils/FrameProcessor.h"
 #include "VkCodecUtils/VulkanDecoderFrameProcessor.h"
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
 #include "VkShell/Shell.h"
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 #include "VkCodecUtils/VkVideoFrameOutput.h"
 
 int main(int argc, const char **argv)
@@ -90,6 +93,7 @@ int main(int argc, const char **argv)
 
     VkSharedBaseObj<VulkanVideoProcessor> vulkanVideoProcessor;
 
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
     if (decoderConfig.noPresent == false) {
 
         VkSharedBaseObj<Shell> displayShell;
@@ -172,7 +176,9 @@ int main(int argc, const char **argv)
 
         displayShell->RunLoop();
 
-    } else {
+    } else
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
+    {
 
         result = vkDevCtxt.InitPhysicalDevice(decoderConfig.deviceId, decoderConfig.deviceUUID,
                                               (VK_QUEUE_TRANSFER_BIT        |
