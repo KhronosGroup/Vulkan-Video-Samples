@@ -287,3 +287,51 @@ jobs:
         with:
           name: ${{ env.REPO_NAME }}-release-${{ matrix.platform }}
           path: ${{ env.REPO_NAME }}-release-${{ matrix.platform }}.zip
+
+  Vulkan-Video-Samples-macos:
+    strategy:
+      matrix:
+        platform: [macos-arm64]
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          brew install ninja ffmpeg pkg-config shaderc
+
+      - name: Build debug
+        shell: bash
+        run: |
+          mkdir BUILD_DEBUG
+          cd BUILD_DEBUG
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug ..
+          cmake --build . --parallel $BUILD_JOBS --config Debug
+
+      - name: Build release
+        shell: bash
+        run: |
+          mkdir BUILD_RELEASE
+          pushd BUILD_RELEASE
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..
+          cmake --build . --parallel $BUILD_JOBS --config Release
+          popd
+      - name: Install release
+        shell: bash
+        run: |
+          pushd BUILD_RELEASE
+          cmake --install . --prefix ./${{ env.REPO_NAME }}-release
+          popd
+      - name: Create zip
+        shell: bash
+        run: |
+          pushd BUILD_RELEASE
+          zip -r ../${{ env.REPO_NAME }}-release-${{ matrix.platform }}.zip ${{ env.REPO_NAME }}-release/
+          popd
+      - name: Upload macos release
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.REPO_NAME }}-release-${{ matrix.platform }}
+          path: ${{ env.REPO_NAME }}-release-${{ matrix.platform }}.zip

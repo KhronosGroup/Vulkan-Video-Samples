@@ -38,7 +38,11 @@
 PFN_vkGetInstanceProcAddr VulkanDeviceContext::LoadVk(VulkanLibraryHandleType &vulkanLibHandle,
                                                       const char * pCustomLoader)
 {
+#ifdef __APPLE__
+    const char filename[] = "libvulkan.1.dylib";
+#else
     const char filename[] = "libvulkan.so.1";
+#endif
     void *handle = nullptr, *symbol = nullptr;
 
     if (pCustomLoader) {
@@ -305,6 +309,11 @@ bool VulkanDeviceContext::HasAllDeviceExtensions(VkPhysicalDevice physDevice, co
         }
     }
 
+    // The spec requires enabling VK_KHR_portability_subset whenever the device exposes it.
+    if (ext_names.find(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME) != ext_names.end()) {
+        AddRequiredDeviceExtension(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
+    }
+
     return hasAllRequiredExtensions;
 }
 
@@ -347,6 +356,11 @@ static int DumpSoLibs()
 
 VkResult VulkanDeviceContext::InitVkInstance(const char * pAppName, VkInstance vkInstance, bool verbose)
 {
+#ifdef __APPLE__
+    // The loader hides portability drivers such as MoltenVK unless asked to enumerate them.
+    AddReqInstanceExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME, verbose);
+#endif
+
     VkResult result = CheckAllInstanceLayers(verbose);
     if (result != VK_SUCCESS) {
         return result;
@@ -369,6 +383,9 @@ VkResult VulkanDeviceContext::InitVkInstance(const char * pAppName, VkInstance v
     instance_info.ppEnabledLayerNames = m_reqInstanceLayers.data();
     instance_info.enabledExtensionCount = (uint32_t)m_reqInstanceExtensions.size();
     instance_info.ppEnabledExtensionNames = m_reqInstanceExtensions.data();
+#ifdef __APPLE__
+    instance_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+#endif
 
     if (vkInstance == VK_NULL_HANDLE) {
         result = CreateInstance(&instance_info, nullptr, &m_instance);

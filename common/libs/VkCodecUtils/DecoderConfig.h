@@ -59,7 +59,12 @@ struct DecoderConfig {
         validate = false;
         validateVerbose = false;
 
+#ifdef __APPLE__
+        // There is no window system backend for macOS.
+        noPresent = true;
+#else
         noPresent = false;
+#endif
         dryRun = false;
 
         maxFrameCount = -1;

@@ -23,7 +23,9 @@
 #include "VkCodecUtils/VulkanFrame.h"
 #include "VkCodecUtils/VulkanDecoderFrameProcessor.h"
 #include "VkDecoderUtils/VideoStreamDemuxer.h"
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
 #include "VkShell/Shell.h"
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
 
 static void DumpDecoderStreamInfo(VkSharedBaseObj<VulkanVideoDecoder>& vulkanVideoDecoder)
 {
@@ -106,6 +108,7 @@ int main(int argc, const char** argv)
 
     VkSharedBaseObj<VulkanVideoDecoder> vulkanVideoDecoder;
 
+#ifdef VIDEO_DISPLAY_QUEUE_SUPPORT
     if (decoderConfig.noPresent == false) {
 
         VkSharedBaseObj<Shell> displayShell;
@@ -190,7 +193,9 @@ int main(int argc, const char** argv)
         displayShell->AttachFrameProcessor(frameProcessor);
         displayShell->RunLoop();
 
-    } else {
+    } else
+#endif // VIDEO_DISPLAY_QUEUE_SUPPORT
+    {
 
         result = vkDevCtxt.InitPhysicalDevice(decoderConfig.deviceId, decoderConfig.deviceUUID,
                                               (VK_QUEUE_TRANSFER_BIT        |

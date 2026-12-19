@@ -25,9 +25,6 @@ set(sources
     ${VK_VIDEO_ENCODER_LIBS_SOURCE_ROOT}/VkVideoEncoder/VkVideoEncoder.h
     ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkCodecUtils/YCbCrConvUtilsCpu.cpp
     ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkCodecUtils/YCbCrConvUtilsCpu.h
-    ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkShell/Shell.cpp
-    ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkShell/ShellDirect.cpp
-    ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkShell/Shell.h
     ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkCodecUtils/Helpers.h
     ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkCodecUtils/HelpersDispatchTable.cpp
     ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkCodecUtils/HelpersDispatchTable.h
@@ -88,8 +85,16 @@ set(sources
 
 set(definitions
     PRIVATE -DVK_NO_PROTOTYPES
-    PRIVATE -DGLM_FORCE_RADIANS
-    PRIVATE -DVIDEO_DISPLAY_QUEUE_SUPPORT)
+    PRIVATE -DGLM_FORCE_RADIANS)
+
+# There is no window system backend for macOS.
+if(NOT APPLE)
+    list(APPEND sources
+        ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkShell/Shell.cpp
+        ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkShell/ShellDirect.cpp
+        ${VK_VIDEO_COMMON_LIBS_SOURCE_ROOT}/VkShell/Shell.h)
+    list(APPEND definitions PRIVATE -DVIDEO_DISPLAY_QUEUE_SUPPORT)
+endif()
 
 set(includes
     PRIVATE ${VK_VIDEO_ENCODER_LIBS_SOURCE_ROOT}
@@ -109,7 +114,6 @@ link_directories(
 if(WIN32)
     list(APPEND libraries PRIVATE ${VULKAN_VIDEO_PARSER_LIB} ${SHADERC_LIBRARY})
 else()
-    list(APPEND libraries PRIVATE -lX11)
     list(APPEND libraries PRIVATE ${SHADERC_LIBRARY})
     list(APPEND libraries PRIVATE -L${CMAKE_INSTALL_LIBDIR} -l${VULKAN_VIDEO_PARSER_LIB})
     list(APPEND libraries PRIVATE -L${LIBNVPARSER_BINARY_ROOT} -l${VULKAN_VIDEO_PARSER_LIB})
